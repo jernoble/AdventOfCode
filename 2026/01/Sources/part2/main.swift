@@ -1,10 +1,20 @@
 import HashTreeCollections
+import HeapModule
 
 func readNonEmptyLine() -> String? {
     while true {
         guard let line = readLine() else { return nil }
         if line.isEmpty { continue }
         return line
+    }
+}
+
+struct CountedItem: Comparable {
+    let value: Int
+    let count: Int
+
+    static func < (lhs: CountedItem, rhs: CountedItem) -> Bool {
+        lhs.count < rhs.count
     }
 }
 
@@ -17,12 +27,16 @@ let elapsed = ContinuousClock().measure {
         counts[value, default: 0] += 1
     }
 
-    let invertedPairs = counts.map { ($0.value, $0.key) }
-    let sortedByValue = invertedPairs.sorted { $0.0 > $1.0 }
+    var topThree = Heap<CountedItem>()
+    topThree.reserveCapacity(3)
+    for (value, count) in counts {
+        let item = CountedItem(value:value, count:count)
+        guard topThree.count >= 3 else { topThree.insert(item); continue }
+        guard item < topThree.max! else { continue }
+        topThree.replaceMax(with:item)
+    }
 
-    let topThree = sortedByValue.suffix(3).map(\.1)
-
-    print("Total: \(topThree.reduce(1, *))")
+    print("Total: \(topThree.unordered.map(\.value).reduce(1, *))")
 }
 
 print("Elapsed Total: \(elapsed)")
