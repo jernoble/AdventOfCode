@@ -1,0 +1,12 @@
+{
+  "swift-collections": {
+    "url": "https://github.com/apple/swift-collections",
+    "version": "1.1.0",
+    "products": ["Collections"]
+  },
+  "swift-algorithms": {
+    "url": "https://github.com/apple/swift-algorithms",
+    "version": "1.2.0",
+    "products": ["Algorithms"]
+  }
+}

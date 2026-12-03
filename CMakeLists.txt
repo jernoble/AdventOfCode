@@ -17,14 +17,18 @@ if(NOT CMAKE_GENERATOR MATCHES "Ninja|Xcode")
                         "Configure with: cmake -G Ninja -B build")
 endif()
 
+include(cmake/GenerateSwiftPackage.cmake)
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 # Layout:  <year>/<day>/*.swift | *.cpp   -> one executable per source file
-#          <year>/<day>/Sources/<name>/   -> SwiftPM day (Package.swift), built with `swift build`
+#          <year>/<day>/Sources/<part>/   -> SwiftPM day, one target per part; Package.swift is
+#          generated (gitignored) from <year>/<day>/dependencies.json + packages.json
 #
-# Executables are named <year>-<day>-<stem>, e.g. 2022-02-part1, 2023-01-Part1.
+# Targets are named <year>-<day>-<stem|part>, e.g. 2022-02-part1, 2026-01-part2.
+# Build: cmake --build build --target 2026-01-part1   (or 2026-01 for both parts)
 # Run a single day's binary with:  build/bin/2022-02-part1 < 2022/02/input.txt
 
 file(GLOB year_dirs RELATIVE "${CMAKE_SOURCE_DIR}" CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/[0-9][0-9][0-9][0-9]")
@@ -38,15 +42,29 @@ foreach(year IN LISTS year_dirs)
             continue()
         endif()
 
-        if(EXISTS "${dir}/Package.swift")
-            # SwiftPM day: has external dependencies (swift-algorithms), so delegate to swift build.
-            set(target "${year}-${day}")
+        if(IS_DIRECTORY "${dir}/Sources")
+            generate_swift_package("${dir}")
+            # SwiftPM day: Package.swift is generated from dependencies.json; delegate to `swift build`.
+            # One target per part (<year>-<day>-<part>) plus an aggregate <year>-<day>.
+            # Binaries are copied to build/bin/<year>-<day>-<part>.
             set(scratch "${CMAKE_BINARY_DIR}/swiftpm/${year}/${day}")
-            add_custom_target(${target}
-                COMMAND swift build --package-path "${dir}" --scratch-path "${scratch}" -c release
-                COMMENT "swift build ${year}/${day}"
-                USES_TERMINAL)
-            add_dependencies(all_days ${target})
+            file(GLOB part_dirs RELATIVE "${dir}/Sources" CONFIGURE_DEPENDS "${dir}/Sources/*")
+            add_custom_target(${year}-${day})
+            foreach(part IN LISTS part_dirs)
+                if(NOT IS_DIRECTORY "${dir}/Sources/${part}")
+                    continue()
+                endif()
+                set(target "${year}-${day}-${part}")
+                file(GLOB_RECURSE part_srcs CONFIGURE_DEPENDS "${dir}/Sources/${part}/*.swift")
+                add_custom_target(${target}
+                    COMMAND swift build --package-path "${dir}" --scratch-path "${scratch}" -c release --product ${part}
+                    COMMAND ${CMAKE_COMMAND} -E copy "${scratch}/release/${part}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${target}"
+                    COMMENT "swift build ${year}/${day} ${part}"
+                    SOURCES "${dir}/Package.swift" ${part_srcs}
+                    USES_TERMINAL)
+                add_dependencies(${year}-${day} ${target})
+            endforeach()
+            add_dependencies(all_days ${year}-${day})
             continue()
         endif()
 

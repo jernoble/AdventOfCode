@@ -2,3 +2,6 @@ build/
 *.sublime-workspace
 Package.resolved
 .DS_Store
+.build/
+/202[4-9]/*/Package.swift
+/20[3-9][0-9]/*/Package.swift
