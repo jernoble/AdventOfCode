@@ -8,5 +8,10 @@
     "url": "https://github.com/apple/swift-algorithms",
     "version": "1.2.0",
     "products": ["Algorithms"]
+  },
+  "swift-numerics": {
+    "url": "https://github.com/apple/swift-numerics",
+    "version": "1.0.0",
+    "products": ["Numerics"]
   }
 }
