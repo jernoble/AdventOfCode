@@ -1,7 +1,10 @@
 # generate_swift_package(<day_dir>)
 #
-# Writes <day_dir>/Package.swift from <day_dir>/Sources/* and the optional
-# <day_dir>/dependencies.json, which maps each part to the packages it needs:
+# Writes <day_dir>/Package.swift from the day's parts and the optional
+# <day_dir>/dependencies.json. A day is a SwiftPM day if it has either layout:
+#     flat:  <day>/part1.swift, <day>/part2.swift, ...   (requires dependencies.json, may be `{}`)
+#     dirs:  <day>/Sources/part1/*.swift, ...
+# dependencies.json which maps each part to the packages it needs:
 #
 #     { "part1": { "swift-collections": "1.1.0" }, "part2": {} }
 #
@@ -11,6 +14,32 @@
 set(_AOC_PACKAGES_JSON "${CMAKE_SOURCE_DIR}/packages.json")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_AOC_PACKAGES_JSON}")
 file(READ "${_AOC_PACKAGES_JSON}" _AOC_PACKAGES)
+
+# swift_day_layout(<day_dir> <out_layout> <out_parts>)
+# out_layout is "flat", "dirs" or "" (not a SwiftPM day); out_parts lists the part names.
+function(swift_day_layout dir out_layout out_parts)
+    set(layout "")
+    set(parts "")
+    if(IS_DIRECTORY "${dir}/Sources")
+        set(layout dirs)
+        file(GLOB entries RELATIVE "${dir}/Sources" "${dir}/Sources/*")
+        foreach(e IN LISTS entries)
+            if(IS_DIRECTORY "${dir}/Sources/${e}")
+                list(APPEND parts "${e}")
+            endif()
+        endforeach()
+    elseif(EXISTS "${dir}/dependencies.json")
+        set(layout flat)
+        file(GLOB entries RELATIVE "${dir}" "${dir}/part*.swift")
+        foreach(e IN LISTS entries)
+            get_filename_component(stem "${e}" NAME_WE)
+            list(APPEND parts "${stem}")
+        endforeach()
+    endif()
+    list(SORT parts)
+    set(${out_layout} "${layout}" PARENT_SCOPE)
+    set(${out_parts} "${parts}" PARENT_SCOPE)
+endfunction()
 
 function(generate_swift_package dir)
     get_filename_component(day "${dir}" NAME)
@@ -28,16 +57,14 @@ function(generate_swift_package dir)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${deps_file}")
     endif()
 
-    file(GLOB part_dirs RELATIVE "${dir}/Sources" "${dir}/Sources/*")
-    list(SORT part_dirs)
+    swift_day_layout("${dir}" layout part_names)
+    file(GLOB dir_entries RELATIVE "${dir}" CONFIGURE_DEPENDS "${dir}/*" "${dir}/.*")
+    list(REMOVE_ITEM dir_entries . ..)
 
     set(used_packages "")   # package names used by any part, in first-use order
     set(version_of_    "")
     set(targets "")
-    foreach(part IN LISTS part_dirs)
-        if(NOT IS_DIRECTORY "${dir}/Sources/${part}")
-            continue()
-        endif()
+    foreach(part IN LISTS part_names)
         set(product_lines "")
         string(JSON part_deps ERROR_VARIABLE err GET "${deps_json}" "${part}")
         if(NOT err)
@@ -69,11 +96,20 @@ function(generate_swift_package dir)
                 endforeach()
             endif()
         endif()
+        set(target_args "name: \"${part}\"")
         if(product_lines)
-            string(APPEND targets "        .executableTarget(name: \"${part}\", dependencies: [\n${product_lines}        ]),\n")
-        else()
-            string(APPEND targets "        .executableTarget(name: \"${part}\"),\n")
+            string(APPEND target_args ", dependencies: [\n${product_lines}        ]")
         endif()
+        if(layout STREQUAL "flat")
+            # Every part lives in the day directory itself; give each target just its own file.
+            set(excludes "${dir_entries}")
+            list(REMOVE_ITEM excludes "${part}.swift")
+            list(TRANSFORM excludes PREPEND "\"")
+            list(TRANSFORM excludes APPEND "\"")
+            list(JOIN excludes ", " excludes)
+            string(APPEND target_args ", path: \".\", exclude: [${excludes}], sources: [\"${part}.swift\"]")
+        endif()
+        string(APPEND targets "        .executableTarget(${target_args}),\n")
     endforeach()
 
     # tools-version must be the first line.

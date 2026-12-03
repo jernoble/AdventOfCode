@@ -24,7 +24,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 # Layout:  <year>/<day>/*.swift | *.cpp   -> one executable per source file
-#          <year>/<day>/Sources/<part>/   -> SwiftPM day, one target per part; Package.swift is
+#          <year>/<day>/part1.swift, part2.swift + dependencies.json   -> SwiftPM day (flat), or
+#          <year>/<day>/Sources/<part>/                                -> SwiftPM day (dirs);
+#                                  one target per part; Package.swift is
 #          generated (gitignored) from <year>/<day>/dependencies.json + packages.json
 #
 # Targets are named <year>-<day>-<stem|part>, e.g. 2022-02-part1, 2026-01-part2.
@@ -42,20 +44,21 @@ foreach(year IN LISTS year_dirs)
             continue()
         endif()
 
-        if(IS_DIRECTORY "${dir}/Sources")
+        swift_day_layout("${dir}" layout part_names)
+        if(layout)
             generate_swift_package("${dir}")
             # SwiftPM day: Package.swift is generated from dependencies.json; delegate to `swift build`.
             # One target per part (<year>-<day>-<part>) plus an aggregate <year>-<day>.
             # Binaries are copied to build/bin/<year>-<day>-<part>.
             set(scratch "${CMAKE_BINARY_DIR}/swiftpm/${year}/${day}")
-            file(GLOB part_dirs RELATIVE "${dir}/Sources" CONFIGURE_DEPENDS "${dir}/Sources/*")
             add_custom_target(${year}-${day})
-            foreach(part IN LISTS part_dirs)
-                if(NOT IS_DIRECTORY "${dir}/Sources/${part}")
-                    continue()
-                endif()
+            foreach(part IN LISTS part_names)
                 set(target "${year}-${day}-${part}")
-                file(GLOB_RECURSE part_srcs CONFIGURE_DEPENDS "${dir}/Sources/${part}/*.swift")
+                if(layout STREQUAL "dirs")
+                    file(GLOB_RECURSE part_srcs CONFIGURE_DEPENDS "${dir}/Sources/${part}/*.swift")
+                else()
+                    set(part_srcs "${dir}/${part}.swift")
+                endif()
                 add_custom_target(${target}
                     COMMAND swift build --package-path "${dir}" --scratch-path "${scratch}" -c release --product ${part}
                     COMMAND ${CMAKE_COMMAND} -E copy "${scratch}/release/${part}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${target}"
