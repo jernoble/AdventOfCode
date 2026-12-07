@@ -106,13 +106,13 @@ func pushSequence(of: [Button]) -> Int {
     }
 }
 
-func check(buttons:[Button], totals:inout BitSet, start:Int) {
+func recursivelyCheck(buttons:[Button], totals:inout BitSet, start:Int) {
     for button in buttons {
         let next = button.push(input:start)
         guard next < 10000 else { continue }
         guard totals.insert(next).inserted else { continue }
         // print("\(next): \(button)")
-        check(buttons:buttons, totals:&totals, start:next)
+        recursivelyCheck(buttons:buttons, totals:&totals, start:next)
     }
 }
 
@@ -125,7 +125,7 @@ let elapsed = ContinuousClock().measure {
 
     var totals = BitSet([0])
 
-    check(buttons:buttons, totals:&totals, start:0)
+    recursivelyCheck(buttons:buttons, totals:&totals, start:0)
 
     print("Sum: \(totals.reduce(0, +))")
 }
